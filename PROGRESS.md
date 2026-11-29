@@ -273,3 +273,18 @@ Code is now split: `core.py` (USB/decode engine), `mirror.py` (window), `ui.py` 
 - Fix found while testing: two copies of the laptop app took the phone from each other every second.
   mirror.py now refuses a second copy (also sees a copy started by Den-Dev Live.exe).
 - Tested: preview pictures at 100 % and 150 % scale; real run with the iPhone (video + sound, no errors).
+
+## Phase 21 - Stream mic + lag fixes (2026-11-30)
+User report: TikTok stream mic had "interrupting" sounds; the mirror lagged a little.
+Log + PC check showed: laptop CPU 88-95 % (TikTok LIVE Studio MediaSDK_Server + OBS + us);
+window showed only 5-20 of 60 fps (prepare 30-66 ms/picture); stream sound 50 underruns + 415 cuts.
+- **3x faster picture**: FFmpeg's color conversion is slow at odd widths (1918). The picture is now padded
+  to a multiple of 16 (1920) and the window shows only the real 1918 pixels (frombuffer pitch).
+  Stream Mode 1:1: 27 ms -> 9 ms per picture, same pixels (tested). Picture surface is opaque (no blending).
+- **Sturdier stream sound** (VB-Cable): 10 ms blocks, 60-200 ms adaptive cushion, Windows "high" latency,
+  drop only above +260 ms. Simulated busy laptop: cuts 5 -> 0. Laptop speakers keep the low-delay setup.
+- Python thread switch 5 ms -> 1 ms (sound threads no longer wait behind picture work).
+- **Mic default = Off** (the OBS / TikTok mic is used). Old setups are switched to Off once (mic_v2);
+  V still turns on the app's mic for people who want it.
+- Advice to the user: one encoder on the NVIDIA GPU (NVENC), headphones or M while streaming
+  (the OBS mic must not hear the laptop speakers), OBS noise suppression on the mic.

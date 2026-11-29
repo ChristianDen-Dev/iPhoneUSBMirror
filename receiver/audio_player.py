@@ -37,6 +37,20 @@ LATE_MS = 90                   # Wi-Fi burst: more than target + this waiting ->
 FAST_DRIFT_MS = 45             # more than target + this -> catch up 2x faster (2.5 %, not audible)
 
 
+# The STREAM output (VB-Cable -> TikTok LIVE Studio / OBS) gets bigger pieces and a
+# bigger cushion: nobody hears it live, so 50 ms more delay is fine, but a click or
+# a cut is heard by every viewer. A busy laptop (OBS + TikTok encoding) delays the
+# small 5 ms callbacks -> clicks; dropping audio when it piles up -> cuts.
+STREAM_TUNING = {
+    "block": 480,        # 10 ms per callback (2x more time to answer)
+    "target": 60,        # start cushion
+    "target_max": 200,   # grows on hiccups up to this
+    "late": 260,         # only drop audio when MUCH too much is waiting (rare)
+    "max": 400,
+    "latency": "high",   # let Windows keep a bigger device buffer too
+}
+
+
 def ms_to_bytes(ms):
     return int(RATE * ms / 1000) * BYTES_PER_FRAME
 
@@ -66,9 +80,16 @@ class AudioPlayer:
     """Plays the game sound on ONE output device.
     device_match=None -> the laptop speakers (Windows default, never the cable)."""
 
-    def __init__(self, device_match=None, label="laptop"):
+    def __init__(self, device_match=None, label="laptop", tuning=None):
         self.device_match = device_match
         self.label = label
+        tu = tuning or {}
+        self.block = tu.get("block", BLOCK_FRAMES)
+        self.target_min = tu.get("target", TARGET_MS)
+        self.target_max = tu.get("target_max", TARGET_MAX_MS)
+        self.late_ms = tu.get("late", LATE_MS)
+        self.max_ms = tu.get("max", MAX_MS)
+        self.latency = tu.get("latency", "low")
         self.lock = threading.Lock()
         self.buf = bytearray()
         self.started = False         # False = (re)buffering
@@ -78,7 +99,7 @@ class AudioPlayer:
         self.underruns = 0
         self.skips = 0
         self.corrections = 0         # blocks played slightly faster/slower
-        self.target_ms = TARGET_MS   # current (adaptive) buffer target
+        self.target_ms = self.target_min   # current (adaptive) buffer target
         self._last_underrun = time.monotonic()
         self.last_error = ""
         self.device_name = ""
@@ -94,13 +115,13 @@ class AudioPlayer:
             self._open()
         with self.lock:
             self.buf += pcm
-            if len(self.buf) > ms_to_bytes(min(MAX_MS, self.target_ms + LATE_MS)):
+            if len(self.buf) > ms_to_bytes(min(self.max_ms, self.target_ms + self.late_ms)):
                 del self.buf[: len(self.buf) - ms_to_bytes(self.target_ms)]
                 self.skips += 1
             # adaptive buffer: shrink back slowly while playback is clean
             now = time.monotonic()
-            if self.target_ms > TARGET_MS and now - self._last_underrun > TARGET_RELAX_S:
-                self.target_ms = max(TARGET_MS, self.target_ms - 10)
+            if self.target_ms > self.target_min and now - self._last_underrun > TARGET_RELAX_S:
+                self.target_ms = max(self.target_min, self.target_ms - 10)
                 self._last_underrun = now
 
     def feed_mix(self, pcm: bytes):
@@ -160,12 +181,12 @@ class AudioPlayer:
                 raise _NoDevice()
             self.stream = self.stream or sd.RawOutputStream(
                 samplerate=RATE, channels=CHANNELS, dtype="int16",
-                blocksize=BLOCK_FRAMES, latency="low", callback=self._callback)
+                blocksize=self.block, latency=self.latency, callback=self._callback)
             self.stream.start()
             if not self.device_name:
                 self.device_name = sd.query_devices(kind="output")["name"] + " (MME)"
             print(f"[audio] {self.label}: {self.device_name}, output delay "
-                  f"{self.stream.latency * 1000:.0f} ms + buffer {TARGET_MS}-{TARGET_MAX_MS} ms (adaptive)", flush=True)
+                  f"{self.stream.latency * 1000:.0f} ms + buffer {self.target_min}-{self.target_max} ms (adaptive)", flush=True)
         except _NoDevice:
             self.stream = None
             self.last_error = f"{self.device_match} not found"
@@ -198,7 +219,7 @@ class AudioPlayer:
                 return None
             stream = sd.RawOutputStream(
                 device=dev, samplerate=RATE, channels=CHANNELS, dtype="int16",
-                blocksize=BLOCK_FRAMES, latency="low", callback=self._callback,
+                blocksize=self.block, latency=self.latency, callback=self._callback,
                 extra_settings=sd.WasapiSettings(auto_convert=True))   # any device rate
             self.device_name = sd.query_devices(dev)["name"]
             return stream
@@ -218,12 +239,13 @@ class AudioPlayer:
                     return
             have = len(self.buf)
             take_frames = frames
+            drift = max(1, frames * DRIFT_FRAMES // BLOCK_FRAMES)   # 1.25 % of this block
             if have > ms_to_bytes(target + FAST_DRIFT_MS):
-                take_frames = frames + 2 * DRIFT_FRAMES      # well behind: catch up faster
+                take_frames = frames + 2 * drift             # well behind: catch up faster
             elif have > ms_to_bytes(target + DRIFT_BAND_MS):
-                take_frames = frames + DRIFT_FRAMES          # play a little faster
+                take_frames = frames + drift                 # play a little faster
             elif have < ms_to_bytes(target - DRIFT_BAND_MS):
-                take_frames = frames - DRIFT_FRAMES          # play a little slower
+                take_frames = frames - drift                 # play a little slower
             if have < take_frames * BYTES_PER_FRAME:
                 take_frames = frames                         # not enough for "faster"
             take = take_frames * BYTES_PER_FRAME
@@ -237,7 +259,7 @@ class AudioPlayer:
                 self.buf.clear()
                 self.started = False
                 self.underruns += 1
-                self.target_ms = min(TARGET_MAX_MS, self.target_ms + 10)   # needs more cushion
+                self.target_ms = min(self.target_max, self.target_ms + 10)   # needs more cushion
                 self._last_underrun = time.monotonic()
             if take_frames != frames:
                 self.corrections += 1
@@ -345,7 +367,7 @@ class AudioRouter:
 
     def __init__(self, stream_enabled=True):
         self.laptop = AudioPlayer(None, "laptop")
-        self.stream = AudioPlayer(STREAM_DEVICE, "stream")
+        self.stream = AudioPlayer(STREAM_DEVICE, "stream", STREAM_TUNING)
         self.cable_name = (find_output(STREAM_DEVICE) or (None, ""))[1]
         self.stream_enabled = stream_enabled
         self.mic_source = "auto"   # stream mic: "auto" / "laptop" / "phone" / "off"

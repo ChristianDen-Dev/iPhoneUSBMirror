@@ -83,6 +83,7 @@ class Shared:
         self.running = True
         self.state = ST_NO_USB
         self.frame = None            # newest BGRA numpy array, already window-sized
+        self.frame_width = 0         # real picture width (the array can be wider: see FrameRenderer pad)
         self.frame_seq = 0
         self.frame_ready = threading.Event()   # wakes the window loop on a new frame
         self.target_size = (1280, 720)          # video area size (set by the window)
@@ -277,11 +278,15 @@ class FrameRenderer:
         self._key = None
         self._pts = 0
 
-    def render(self, frame, k, out_w, out_h, sharpen=False):
+    def render(self, frame, k, out_w, out_h, sharpen=False, pad=False):
+        """pad=True: the result is made a little wider (to a multiple of 16) with black
+        pixels on the right. FFmpeg's color conversion is ~4x faster at such widths
+        (1918 wide: 21 ms -> 1920 wide: 6 ms). The caller shows only out_w pixels."""
         rw, rh = (frame.height, frame.width) if k % 2 else (frame.width, frame.height)
         upscale = out_w / rw
         sharpen = sharpen and upscale > self.UPSCALE_SHARPEN_AT
-        key = (frame.width, frame.height, frame.format.name, k, out_w, out_h, sharpen)
+        pad_w = (out_w + 15) & ~15 if pad else out_w
+        key = (frame.width, frame.height, frame.format.name, k, out_w, out_h, sharpen, pad_w)
         if key != self._key:
             g = av.filter.Graph()
             last = g.add_buffer(width=frame.width, height=frame.height,
@@ -292,6 +297,8 @@ class FrameRenderer:
                 chain.append(("scale", f"{out_w}:{out_h}:flags={flags}"))
             if sharpen:
                 chain.append(("unsharp", self.UNSHARP))
+            if pad_w != out_w:
+                chain.append(("pad", f"{pad_w}:{out_h}"))
             chain.append(("format", self.out_format))
             for name, arg in chain:
                 node = g.add(name, arg) if arg else g.add(name)
@@ -1065,9 +1072,10 @@ class Receiver(threading.Thread):
             ow, oh = rw, rh
         else:
             ow, oh = max(2, int(rw * scale) & ~1), max(2, int(rh * scale) & ~1)
-        img = self.view.render(frame, k, ow, oh, self.s.sharpen)
+        img = self.view.render(frame, k, ow, oh, self.s.sharpen, pad=True)
         with self.s.lock:
             self.s.frame = img
+            self.s.frame_width = ow
             self.s.frame_seq += 1
             self.s.frames_decoded += 1
             self.s.video_size = (rw, rh)

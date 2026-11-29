@@ -51,7 +51,8 @@ DEFAULTS = {
     "show_stats": False,
     "volume": 100,                   # laptop volume 0-150 % (the stream always gets 100 %)
     "stream_output": True,           # send game sound to the VB-Audio cable for TikTok / OBS
-    "mic_source": "auto",            # ONE mic into the stream: "auto" (iPhone, else laptop) / "laptop" / "phone" / "off"
+    "mic_source": "off",             # ONE mic into the stream: "off" (= OBS / TikTok mic, best) / "auto" / "laptop" / "phone"
+    "mic_v2": False,                 # one-time switch of old setups to "off" (done once, then True)
     "mic_gain": 100,                 # mic loudness in the stream, %
     "window_w": 1280,
     "window_h": 800,
@@ -103,6 +104,12 @@ def load_settings():
                 cfg[k] = v
     except (OSError, ValueError):
         pass
+    if not cfg["mic_v2"]:
+        # Most people use the mic in OBS / TikTok LIVE Studio. A second mic from this app
+        # puts the voice in the stream twice (echo, "interrupting" sounds). Start with
+        # no mic once; V still switches the app's mic on for people who want it.
+        cfg["mic_source"] = "off"
+        cfg["mic_v2"] = True
     return cfg
 
 
@@ -155,7 +162,7 @@ class App:
         self.router = s.audio = AudioRouter(self.cfg["stream_output"])
         self.audio = self.router.laptop          # what you hear on the laptop
         if self.cfg["mic_source"] not in MIC_SOURCES:
-            self.cfg["mic_source"] = "auto"
+            self.cfg["mic_source"] = "off"
         self.router.stream.mix_gain = self.cfg["mic_gain"] / 100
         self.router.set_mic_source(self.cfg["mic_source"])
         self.audio.set_volume(self.cfg["volume"] / 100)
@@ -1452,15 +1459,18 @@ class App:
                 self.set_window()
 
             with s.lock:
-                seq, arr = s.frame_seq, s.frame
+                seq, arr, fw = s.frame_seq, s.frame, s.frame_width
             if seq != self.last_seq:
                 self.last_seq = seq
                 self.dirty = True
                 if arr is None:
                     self.current = None
                 else:
-                    h, w = arr.shape[:2]
-                    self.current = (pygame.image.frombuffer(arr, (w, h), "BGRA"), arr)
+                    h, aw = arr.shape[:2]
+                    w = min(fw or aw, aw)                     # the array may be padded wider
+                    surf = pygame.image.frombuffer(arr, (w, h), "BGRA", aw * 4)
+                    surf.set_alpha(None)                      # opaque: no per-pixel blending (faster)
+                    self.current = (surf, arr)
                     self._shown += 1
 
             if self.tick_stats() and (self.mode == "normal" or self.overlay_visible or self.cfg["show_stats"]):
@@ -1502,6 +1512,10 @@ def main():
     parser.add_argument("--tcp", help="debug: connect to HOST:PORT instead of usbmux")
     args = parser.parse_args()
     print(f"Den-Dev Live {VERSION}", flush=True)
+    # Python lets one thread run at a time. Switch every 1 ms (not 5 ms), so the sound
+    # threads never wait long behind the picture work -> no clicks on a busy laptop.
+    import sys as _sys
+    _sys.setswitchinterval(0.001)
     # Only one copy: two copies take the phone from each other every second.
     import ctypes
     import sys

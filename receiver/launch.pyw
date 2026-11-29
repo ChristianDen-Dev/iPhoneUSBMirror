@@ -46,6 +46,7 @@ def main():
     os.chdir(HERE)
     sys.path.insert(0, HERE)
     sys.argv = [os.path.join(HERE, "mirror.py")]
+    sys._dendev_launch = True          # mirror.py: the launcher's own lock is not "another copy"
     failed = False
     try:
         runpy.run_path(sys.argv[0], run_name="__main__")

@@ -258,3 +258,18 @@ Code is now split: `core.py` (USB/decode engine), `mirror.py` (window), `ui.py` 
   tell it where Python is; `app\sitecustomize.py` sees the exe name and opens the mirror (launch.pyw).
   Normal python.exe / SETUP are not affected. Tested: exe runs, window "Den-Dev Live", video decoder loaded.
   The Desktop shortcut now points to the exe. `make_portable.py` builds it (make_exe).
+
+## Phase 20 - Laptop window redesign "Keys" (2026-11-29)
+- New look in the phone apps' colors: navy gradient background with soft glows, brand gradients
+  (USB blue->purple, Wi-Fi teal, LIVE red->orange).
+- Every toolbar button is a **3D keyboard key**: it moves down when pressed, glows in brand colors when ON,
+  and has its shortcut printed in the corner like a real key (F2, F11, F12, F9, R, S, T, A, V, M, F1, O, H, L).
+- Top bar: logo + gradient name, LIVE badge, pulsing status dot, colored line (red when live).
+- Waiting screen: animated phone -> laptop link (moving dots, rings; green check when connected),
+  3 step cards (Connect / Start / Play with DONE / NOW), big Auto / USB / Wi-Fi keys (clickable), keycap hints.
+- Help (H): all shortcuts drawn as keycaps in 2 columns. Sound panel (A), stats, toasts, tooltips restyled
+  (tooltips show the shortcut keycap).
+- Fast: gradients/glows/keys are cached surfaces; the waiting animation runs only when there is no video (30/s).
+- Fix found while testing: two copies of the laptop app took the phone from each other every second.
+  mirror.py now refuses a second copy (also sees a copy started by Den-Dev Live.exe).
+- Tested: preview pictures at 100 % and 150 % scale; real run with the iPhone (video + sound, no errors).

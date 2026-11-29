@@ -249,9 +249,10 @@ def check_sideloadly():
 
 
 def make_shortcut():
-    """The "Den-Dev Live" shortcut: no black window (signed pythonw.exe + launch.pyw)."""
+    """Desktop shortcut to "Den-Dev Live.exe" (no black window)."""
     import make_shortcut as ms
-    ok("Shortcut made: " + ms.make(ms.ROOT))
+    if not os.path.isfile(os.path.join(ms.ROOT, "Den-Dev Live.exe")):
+        ok("Shortcut made: " + ms.make(ms.ROOT))      # older package without the exe
     desk = ms.desktop()
     if not desk or not os.path.isdir(desk):
         return
@@ -289,7 +290,7 @@ def main():
     print(f"{BOLD}  Summary{END}")
     must = results["windows"] and results["folder"] and results["files"]
     if must:
-        ok("This PC can run the mirror.  Start it with the  'Den-Dev Live'  shortcut (Desktop or this folder).")
+        ok("This PC can run the mirror.  Start it with  'Den-Dev Live.exe'  (or the Desktop shortcut).")
     else:
         bad("Fix the red [X] item(s) above, then run SETUP again.")
     if FOR_ANDROID:

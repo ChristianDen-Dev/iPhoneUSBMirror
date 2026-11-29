@@ -253,3 +253,8 @@ Code is now split: `core.py` (USB/decode engine), `mirror.py` (window), `ui.py` 
 - `make_shortcut.py` makes the shortcut in `1 - LAPTOP` and on the Desktop; SETUP uses it (also updates an old
   Desktop shortcut that pointed to the .bat). `2 - Start Den-Dev Live.bat` stays as the backup start.
 - Tested: Desktop shortcut -> pythonw running, window "Den-Dev Live" open, log written.
+- **Update: real `Den-Dev Live.exe` now.** It is an exact copy of the signed `python\pythonw.exe`, renamed
+  (signature stays "Valid", so Smart App Control allows it). `Den-Dev Live._pth` + the Python DLLs next to it
+  tell it where Python is; `app\sitecustomize.py` sees the exe name and opens the mirror (launch.pyw).
+  Normal python.exe / SETUP are not affected. Tested: exe runs, window "Den-Dev Live", video decoder loaded.
+  The Desktop shortcut now points to the exe. `make_portable.py` builds it (make_exe).

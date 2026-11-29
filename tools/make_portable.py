@@ -40,7 +40,7 @@ SCRCPY_SHA256 = "b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a
 SIDELOADLY_URL = "https://sideloadly.io/SideloadlySetup64.exe"
 
 APP_FILES = ["mirror.py", "core.py", "android.py", "audio_player.py", "recorder.py", "ui.py", "winutil.py",
-             "check_device.py", "setup_check.py", "launch.pyw", "make_shortcut.py", "icon.ico", "icon.png", "requirements.txt"]
+             "check_device.py", "setup_check.py", "launch.pyw", "make_shortcut.py", "sitecustomize.py", "icon.ico", "icon.png", "requirements.txt"]
 ANDROID_FILES = ["adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "scrcpy-server", "LICENSE.txt"]
 
 
@@ -110,6 +110,28 @@ def zip_folder(src, name):
     log(f"done: {zpath}  ({os.path.getsize(zpath) / 1e6:.0f} MB)")
 
 
+EXE = "Den-Dev Live.exe"
+EXE_DLLS = ["python3.dll", "vcruntime140.dll", "vcruntime140_1.dll"]   # + python3XX.dll
+
+
+def make_exe(laptop):
+    """"Den-Dev Live.exe": a renamed copy of the SIGNED python\\pythonw.exe.
+
+    A home-made .exe is unsigned and Windows Smart App Control blocks it. Renaming
+    keeps the Python Software Foundation signature, so this one is allowed.
+    "Den-Dev Live._pth" tells it where Python's files are, and app\\sitecustomize.py
+    sees the exe name and opens the mirror (app\\launch.pyw).
+    """
+    py = os.path.join(laptop, "python")
+    shutil.copy2(os.path.join(py, "pythonw.exe"), os.path.join(laptop, EXE))
+    dll = next(f for f in os.listdir(py) if f.startswith("python3") and f.endswith(".dll") and f != "python3.dll")
+    for f in EXE_DLLS + [dll]:
+        shutil.copy2(os.path.join(py, f), laptop)        # Windows loads these from the exe's folder
+    zipname = next(f for f in os.listdir(py) if f.startswith("python3") and f.endswith(".zip"))
+    with open(os.path.join(laptop, EXE[:-4] + "._pth"), "w", encoding="ascii", newline="\r\n") as f:
+        f.write(f"python\\{zipname}\npython\npython\\Lib\\site-packages\napp\nimport site\n")
+
+
 def build_laptop(laptop):
     """The Windows program (same in both packages)."""
     os.makedirs(laptop)
@@ -128,6 +150,8 @@ def build_laptop(laptop):
     shutil.copy2(os.path.join(ROOT, "build", "vbcable", "VBCABLE_Driver_Pack46.zip"), inst)
     for name in ("1 - SETUP (first time).bat", "2 - Start Den-Dev Live.bat"):
         shutil.copy2(os.path.join(PORTABLE, name), laptop)
+    log(EXE)
+    make_exe(laptop)
     log("self-test: import everything with the portable Python")
     subprocess.check_call([os.path.join(laptop, "python", "python.exe"), "-c",
                            "import core, android, audio_player, recorder, ui, winutil, mirror, pygame, av, "

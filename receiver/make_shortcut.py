@@ -21,11 +21,16 @@ def make(lnk_dir):
     pythonw = os.path.join(ROOT, "python", "pythonw.exe")
     if not os.path.isfile(pythonw):                      # development copy: use this Python
         pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    exe = os.path.join(ROOT, "Den-Dev Live.exe")          # the signed, renamed pythonw (see sitecustomize.py)
+    if os.path.isfile(exe):
+        target, args = exe, ""
+    else:
+        target, args = pythonw, '"' + os.path.join(HERE, "launch.pyw") + '"'
     lnk = os.path.join(lnk_dir, "Den-Dev Live.lnk")
     script = (
         "$s = (New-Object -ComObject WScript.Shell).CreateShortcut(" + ps_quote(lnk) + ");"
-        "$s.TargetPath = " + ps_quote(pythonw) + ";"
-        "$s.Arguments = " + ps_quote('"' + os.path.join(HERE, "launch.pyw") + '"') + ";"
+        "$s.TargetPath = " + ps_quote(target) + ";"
+        "$s.Arguments = " + ps_quote(args) + ";"
         "$s.WorkingDirectory = " + ps_quote(HERE) + ";"
         "$s.IconLocation = " + ps_quote(os.path.join(HERE, "icon.ico") + ",0") + ";"
         "$s.Description = 'Den-Dev Live - phone mirror for streaming';"
@@ -43,7 +48,9 @@ def desktop():
 
 
 def main():
-    made = [make(ROOT)]
+    made = []
+    if not os.path.isfile(os.path.join(ROOT, "Den-Dev Live.exe")):
+        made.append(make(ROOT))     # with the exe in the folder, the folder needs no shortcut
     d = desktop()
     if d and os.path.isdir(d):
         made.append(make(d))

@@ -249,24 +249,17 @@ def check_sideloadly():
 
 
 def make_shortcut():
-    desk = powershell("[Environment]::GetFolderPath('Desktop')")
-    if not desk:
+    """The "Den-Dev Live" shortcut: no black window (signed pythonw.exe + launch.pyw)."""
+    import make_shortcut as ms
+    ok("Shortcut made: " + ms.make(ms.ROOT))
+    desk = ms.desktop()
+    if not desk or not os.path.isdir(desk):
         return
     lnk = os.path.join(desk, "Den-Dev Live.lnk")
-    if os.path.isfile(lnk):
-        ok("Desktop shortcut 'Den-Dev Live' is there")
+    if not os.path.isfile(lnk) and not ask("Put a 'Den-Dev Live' shortcut on the Desktop?"):
         return
-    if not ask("Put an 'Den-Dev Live' shortcut on the Desktop?"):
-        return
-    icon = ICON if os.path.isfile(ICON) else PYTHON
-    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
-          "$s.TargetPath='{bat}';$s.WorkingDirectory='{root}';$s.IconLocation='{icon}';"
-          "$s.Description='Mirror your phone to this PC';$s.Save()").format(
-        lnk=lnk.replace("'", "''"), bat=START_BAT.replace("'", "''"),
-        root=ROOT.replace("'", "''"), icon=icon.replace("'", "''"))
-    powershell(ps)
-    if os.path.isfile(lnk):
-        ok("Desktop shortcut made")
+    ms.make(desk)                    # also updates an old shortcut to the new way
+    ok("Desktop shortcut 'Den-Dev Live' ready")
 
 
 def main():
@@ -296,7 +289,7 @@ def main():
     print(f"{BOLD}  Summary{END}")
     must = results["windows"] and results["folder"] and results["files"]
     if must:
-        ok("This PC can run the mirror.  Start it with  '2 - Start Den-Dev Live.bat'  (or the Desktop shortcut).")
+        ok("This PC can run the mirror.  Start it with the  'Den-Dev Live'  shortcut (Desktop or this folder).")
     else:
         bad("Fix the red [X] item(s) above, then run SETUP again.")
     if FOR_ANDROID:

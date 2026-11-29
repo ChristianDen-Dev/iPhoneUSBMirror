@@ -51,3 +51,6 @@ android/local.properties
 *.p12
 *.jks
 *.keystore
+
+# ---- Den-Dev Live logs ----
+logs/

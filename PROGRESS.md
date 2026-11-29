@@ -243,3 +243,13 @@ Code is now split: `core.py` (USB/decode engine), `mirror.py` (window), `ui.py` 
 - Build 46128778404 OK -> build/DenDevLive.apk, dist zips rebuilt. Real-phone test pending.
 - Not changed (needs a yes): Windows "USB selective suspend" is ON (can cause blinks).
 
+
+## Phase 19c - "Den-Dev Live" double-click start, no black window (2026-11-29)
+- Asked for a real .exe. Built one (C# launcher with the Windows compiler), but **Smart App Control blocked it**
+  (unsigned programs are refused; a PyInstaller exe would be blocked the same way). Removed it.
+- Instead: a **"Den-Dev Live" shortcut** with the app icon -> the signed `python\pythonw.exe` + `app\launch.pyw`.
+  Windows allows it, no black console window, can be pinned to the taskbar / Start.
+- `launch.pyw`: one copy at a time, log goes to `1 - LAPTOP\logs\last-run.txt`, error box offers to open the log.
+- `make_shortcut.py` makes the shortcut in `1 - LAPTOP` and on the Desktop; SETUP uses it (also updates an old
+  Desktop shortcut that pointed to the .bat). `2 - Start Den-Dev Live.bat` stays as the backup start.
+- Tested: Desktop shortcut -> pythonw running, window "Den-Dev Live" open, log written.

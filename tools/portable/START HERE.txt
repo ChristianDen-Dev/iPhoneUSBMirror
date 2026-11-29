@@ -18,7 +18,8 @@ WHAT IS IN THIS FOLDER
   1 - LAPTOP\        the Windows program (no install needed)
      1 - SETUP (first time).bat    run once on each new PC: checks it, offers
                                    what is missing, makes the Desktop shortcut
-     2 - Start Den-Dev Live.bat    starts the program (or the Desktop shortcut)
+     Den-Dev Live (shortcut)       START HERE: double-click it (also on the Desktop)
+     2 - Start Den-Dev Live.bat    backup start, shows the black log window
      app\  python\  installers\     the program, its own Python, VB-Cable
   2 - iPHONE\        (iPhone download) the phone app
      DenDevLive.ipa                the app file (put on the iPhone with Sideloadly)
